@@ -1,10 +1,17 @@
 import AppKit
+import CoreServices
 import SwiftUI
 
 @main
 struct BS3ControllerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var model = AppModel()
+    @StateObject private var model: AppModel
+
+    init() {
+        let model = AppModel()
+        _model = StateObject(wrappedValue: model)
+        MenuBarStatusController.shared.configure(model: model)
+    }
 
     var body: some Scene {
         Window("BS3 Controller", id: "main") {
@@ -29,8 +36,29 @@ struct BS3ControllerApp: App {
 }
 
 private final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let launchedByLoginItem = event?.eventID == AEEventID(kAEOpenApplication)
+            && event?.paramDescriptor(forKeyword: AEKeyword(keyAELaunchedAsLogInItem)) != nil
+        AppLaunchContext.shared.shouldStartHidden = launchedByLoginItem
+            || ProcessInfo.processInfo.arguments.contains("--background")
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+}
+
+private final class AppLaunchContext {
+    static let shared = AppLaunchContext()
+
+    var shouldStartHidden = false
+
+    private init() {}
+
+    func consumeStartHidden() -> Bool {
+        defer { shouldStartHidden = false }
+        return shouldStartHidden
     }
 }
 
@@ -71,6 +99,17 @@ private final class AppPresentationController {
                 guard let self,
                       self.mainWindow?.isVisible != true,
                       self.transitionID == closingTransition else { return }
+                NSApplication.shared.setActivationPolicy(.accessory)
+            }
+        }
+
+        if AppLaunchContext.shared.consumeStartHidden() {
+            window.alphaValue = 0
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, self.mainWindow === window else { return }
+                self.transitionID += 1
+                window.orderOut(nil)
+                window.alphaValue = 1
                 NSApplication.shared.setActivationPolicy(.accessory)
             }
         }

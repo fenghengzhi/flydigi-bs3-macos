@@ -451,42 +451,71 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 18) {
             sectionTitle("功能设置", systemImage: "gearshape")
 
-            settingLabel("智能启停")
-            Picker("智能启停", selection: Binding(
-                get: { model.smartStopMode },
-                set: { model.setSmartStopMode($0) }
-            )) {
-                Text("关闭").tag(UInt8(0))
-                Text("即时运行").tag(UInt8(1))
-                Text("延迟运行").tag(UInt8(2))
-            }
-            .labelsHidden()
+            Group {
+                settingLabel("智能启停")
+                Picker("智能启停", selection: Binding(
+                    get: { model.smartStopMode },
+                    set: { model.setSmartStopMode($0) }
+                )) {
+                    Text("关闭").tag(UInt8(0))
+                    Text("即时运行").tag(UInt8(1))
+                    Text("延迟运行").tag(UInt8(2))
+                }
+                .labelsHidden()
 
-            settingsToggle("档位灯显示", isOn: Binding(
-                get: { model.gearLightEnabled },
-                set: { model.setGearLightEnabled($0) }
-            ))
+                settingsToggle("档位灯显示", isOn: Binding(
+                    get: { model.gearLightEnabled },
+                    set: { model.setGearLightEnabled($0) }
+                ))
 
-            settingsToggle("通电自启", isOn: Binding(
-                get: { model.autoStartOnPower },
-                set: { model.setAutoStartOnPower($0) }
-            ))
+                settingsToggle("通电自启", isOn: Binding(
+                    get: { model.autoStartOnPower },
+                    set: { model.setAutoStartOnPower($0) }
+                ))
 
-            settingLabel("风扇加速度等级")
-            HStack(spacing: 6) {
-                ForEach(1...4, id: \.self) { level in
-                    Button("\(level)") {
-                        model.setFanAccelerationLevel(UInt8(level))
+                settingLabel("风扇加速度等级")
+                HStack(spacing: 6) {
+                    ForEach(1...4, id: \.self) { level in
+                        Button("\(level)") {
+                            model.setFanAccelerationLevel(UInt8(level))
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(model.fanAccelerationLevel == UInt8(level) ? Color.blue.opacity(0.28) : .clear)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7)
+                                .stroke(model.fanAccelerationLevel == UInt8(level) ? Color.blue : lineColor)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
                     }
-                    .buttonStyle(.plain)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(model.fanAccelerationLevel == UInt8(level) ? Color.blue.opacity(0.28) : .clear)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7)
-                            .stroke(model.fanAccelerationLevel == UInt8(level) ? Color.blue : lineColor)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
+            }
+            .disabled(!model.state.connected || model.isBusy)
+
+            Divider()
+
+            settingsToggle("随 macOS 登录启动", isOn: Binding(
+                get: { model.launchAtLoginEnabled },
+                set: { model.setLaunchAtLogin($0) }
+            ))
+            .disabled(model.isUpdatingLaunchAtLogin)
+
+            Text("登录启动时仅驻留菜单栏，不显示主窗口或 Dock 图标")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+
+            if let message = model.launchAtLoginStatusMessage {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                    if model.launchAtLoginRequiresApproval {
+                        Button("打开登录项设置") {
+                            model.openLoginItemsSettings()
+                        }
+                        .buttonStyle(.borderless)
+                    }
                 }
             }
 
@@ -500,7 +529,6 @@ struct ContentView: View {
             .font(.caption)
             .foregroundStyle(.tertiary)
         }
-        .disabled(!model.state.connected || model.isBusy)
     }
 
     private func sectionTitle(_ title: String, systemImage: String) -> some View {

@@ -1,6 +1,7 @@
 import AppKit
 import BS3Core
 import Combine
+import ServiceManagement
 import SwiftUI
 
 final class AppModel: ObservableObject {
@@ -22,6 +23,10 @@ final class AppModel: ObservableObject {
     @Published var rgbBrightness = 80.0
     @Published var rgbSpeed = 50.0
     @Published var fanAccelerationLevel: UInt8
+    @Published var launchAtLoginEnabled = false
+    @Published var launchAtLoginRequiresApproval = false
+    @Published var launchAtLoginStatusMessage: String?
+    @Published var isUpdatingLaunchAtLogin = false
 
     let client = BS3DeviceClient()
 
@@ -29,10 +34,17 @@ final class AppModel: ObservableObject {
     private var lastFixedFanMode: BS3FanMode = .gear1
     private var lightingWorkItem: DispatchWorkItem?
     private var lightingUpdatePending = false
+    private var applicationActivityCancellable: AnyCancellable?
 
     init() {
         let savedLevel = UserDefaults.standard.object(forKey: "BS3FanAccelerationLevel") as? NSNumber
         fanAccelerationLevel = UInt8(clamping: savedLevel?.intValue ?? 4)
+        refreshLaunchAtLoginStatus()
+        applicationActivityCancellable = NotificationCenter.default.publisher(
+            for: NSApplication.didBecomeActiveNotification
+        ).sink { [weak self] _ in
+            self?.refreshLaunchAtLoginStatus()
+        }
 
         client.onStateChanged = { [weak self] state in
             DispatchQueue.main.async {
@@ -227,6 +239,66 @@ final class AppModel: ObservableObject {
                 }
             }
         }
+    }
+
+    func refreshLaunchAtLoginStatus() {
+        switch SMAppService.mainApp.status {
+        case .enabled:
+            launchAtLoginEnabled = true
+            launchAtLoginRequiresApproval = false
+            launchAtLoginStatusMessage = nil
+        case .requiresApproval:
+            launchAtLoginEnabled = false
+            launchAtLoginRequiresApproval = true
+            launchAtLoginStatusMessage = "需要在系统设置的“登录项与扩展”中允许此应用"
+        case .notRegistered, .notFound:
+            launchAtLoginEnabled = false
+            launchAtLoginRequiresApproval = false
+            launchAtLoginStatusMessage = nil
+        @unknown default:
+            launchAtLoginEnabled = false
+            launchAtLoginRequiresApproval = false
+            launchAtLoginStatusMessage = nil
+        }
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        guard !isUpdatingLaunchAtLogin else { return }
+        isUpdatingLaunchAtLogin = true
+        launchAtLoginStatusMessage = nil
+
+        do {
+            let service = SMAppService.mainApp
+            if enabled {
+                switch service.status {
+                case .enabled:
+                    break
+                case .requiresApproval:
+                    SMAppService.openSystemSettingsLoginItems()
+                case .notRegistered, .notFound:
+                    try service.register()
+                @unknown default:
+                    try service.register()
+                }
+            } else if service.status != .notRegistered && service.status != .notFound {
+                try service.unregister()
+            }
+
+            refreshLaunchAtLoginStatus()
+            if enabled && launchAtLoginRequiresApproval {
+                SMAppService.openSystemSettingsLoginItems()
+            }
+        } catch {
+            refreshLaunchAtLoginStatus()
+            launchAtLoginStatusMessage = "无法更新登录项：\(error.localizedDescription)"
+            errorMessage = launchAtLoginStatusMessage
+        }
+
+        isUpdatingLaunchAtLogin = false
+    }
+
+    func openLoginItemsSettings() {
+        SMAppService.openSystemSettingsLoginItems()
     }
 
     private func applyGear(_ mode: BS3FanMode, speed: UInt16) {

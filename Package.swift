@@ -17,7 +17,8 @@ let package = Package(
         ),
         .executableTarget(
             name: "BS3Controller",
-            dependencies: ["BS3Core"]
+            dependencies: ["BS3Core"],
+            linkerSettings: [.linkedFramework("ServiceManagement")]
         ),
         .executableTarget(
             name: "bs3ctl",
