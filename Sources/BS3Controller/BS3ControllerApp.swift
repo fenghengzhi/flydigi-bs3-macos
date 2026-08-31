@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct BS3ControllerApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
 
     var body: some Scene {
@@ -11,6 +12,9 @@ struct BS3ControllerApp: App {
                 .environmentObject(model)
                 .frame(minWidth: 980, minHeight: 720)
                 .background(MainWindowTracker())
+                .onAppear {
+                    MenuBarStatusController.shared.configure(model: model)
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .commands {
@@ -21,54 +25,19 @@ struct BS3ControllerApp: App {
             }
         }
 
-        MenuBarExtra("BS3 Controller", systemImage: "fanblades.fill") {
-            MenuBarContent()
-                .environmentObject(model)
-        }
-        .menuBarExtraStyle(.menu)
     }
 }
 
-private struct MenuBarContent: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        if model.state.connected {
-            Text("\(model.currentGearText) · \(model.state.currentRPM) RPM")
-        } else {
-            Text("未连接散热器")
-        }
-
-        Divider()
-
-        Button("显示主窗口") {
-            AppPresentationController.shared.prepareToShowMainWindow()
-            openWindow(id: "main")
-            DispatchQueue.main.async {
-                NSApplication.shared.activate(ignoringOtherApps: true)
-            }
-        }
-        .keyboardShortcut("o", modifiers: .command)
-
-        Button("刷新散热器") {
-            model.refresh()
-        }
-        .disabled(!model.state.connected)
-
-        Divider()
-
-        Button("退出 BS3 Controller") {
-            NSApplication.shared.terminate(nil)
-        }
-        .keyboardShortcut("q", modifiers: .command)
+private final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
     }
 }
 
 private final class AppPresentationController {
     static let shared = AppPresentationController()
 
-    private weak var mainWindow: NSWindow?
+    private var mainWindow: NSWindow?
     private var closeObserver: NSObjectProtocol?
     private var transitionID = 0
 
@@ -95,22 +64,149 @@ private final class AppPresentationController {
             queue: .main
         ) { [weak self, weak window] _ in
             guard let self, self.mainWindow === window else { return }
-            self.mainWindow = nil
             self.transitionID += 1
             let closingTransition = self.transitionID
 
             DispatchQueue.main.async { [weak self] in
                 guard let self,
-                      self.mainWindow == nil,
+                      self.mainWindow?.isVisible != true,
                       self.transitionID == closingTransition else { return }
                 NSApplication.shared.setActivationPolicy(.accessory)
             }
         }
     }
 
-    func prepareToShowMainWindow() {
+    func showMainWindow() {
         transitionID += 1
         NSApplication.shared.setActivationPolicy(.regular)
+        mainWindow?.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+}
+
+private final class MenuBarStatusController: NSObject, NSMenuDelegate {
+    static let shared = MenuBarStatusController()
+
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private weak var model: AppModel?
+    private var pendingSingleClick: DispatchWorkItem?
+    private var isConfigured = false
+
+    private override init() {
+        super.init()
+    }
+
+    func configure(model: AppModel) {
+        self.model = model
+        guard !isConfigured, let button = statusItem.button else { return }
+        isConfigured = true
+
+        let image = NSImage(systemSymbolName: "fanblades.fill", accessibilityDescription: "BS3 Controller")
+            ?? NSImage(systemSymbolName: "wind", accessibilityDescription: "BS3 Controller")
+        image?.isTemplate = true
+        button.image = image
+        button.imagePosition = .imageOnly
+        button.toolTip = "BS3 Controller：单击打开菜单，双击显示主窗口"
+        button.target = self
+        button.action = #selector(handleStatusItemClick(_:))
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+    }
+
+    @objc private func handleStatusItemClick(_ sender: NSStatusBarButton) {
+        guard let event = NSApplication.shared.currentEvent else {
+            showMenu()
+            return
+        }
+
+        if event.type == .rightMouseUp {
+            pendingSingleClick?.cancel()
+            pendingSingleClick = nil
+            showMenu()
+            return
+        }
+
+        if event.clickCount >= 2 {
+            pendingSingleClick?.cancel()
+            pendingSingleClick = nil
+            showMainWindow()
+            return
+        }
+
+        pendingSingleClick?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.pendingSingleClick = nil
+            self?.showMenu()
+        }
+        pendingSingleClick = workItem
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + NSEvent.doubleClickInterval,
+            execute: workItem
+        )
+    }
+
+    @objc private func showMenu() {
+        let menu = NSMenu()
+        menu.delegate = self
+        let statusTitle: String
+        if let model, model.state.connected {
+            statusTitle = "\(model.currentGearText) · \(model.state.currentRPM) RPM"
+        } else {
+            statusTitle = "未连接散热器"
+        }
+
+        let status = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
+        status.isEnabled = false
+        menu.addItem(status)
+        menu.addItem(.separator())
+
+        let show = NSMenuItem(
+            title: "显示主窗口",
+            action: #selector(showMainWindow),
+            keyEquivalent: "o"
+        )
+        show.keyEquivalentModifierMask = [.command]
+        show.target = self
+        menu.addItem(show)
+
+        let refresh = NSMenuItem(
+            title: "刷新散热器",
+            action: #selector(refreshCooler),
+            keyEquivalent: ""
+        )
+        refresh.target = self
+        refresh.isEnabled = model?.state.connected == true && model?.isBusy != true
+        menu.addItem(refresh)
+        menu.addItem(.separator())
+
+        let quit = NSMenuItem(
+            title: "退出 BS3 Controller",
+            action: #selector(quitApplication),
+            keyEquivalent: "q"
+        )
+        quit.keyEquivalentModifierMask = [.command]
+        quit.target = self
+        menu.addItem(quit)
+
+        statusItem.menu = menu
+        statusItem.button?.performClick(nil)
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        if statusItem.menu === menu {
+            statusItem.menu = nil
+        }
+    }
+
+    @objc private func showMainWindow() {
+        AppPresentationController.shared.showMainWindow()
+    }
+
+    @objc private func refreshCooler() {
+        model?.refresh()
+    }
+
+    @objc private func quitApplication() {
+        NSApplication.shared.terminate(nil)
     }
 }
 
