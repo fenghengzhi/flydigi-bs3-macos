@@ -14,6 +14,7 @@
 - RGB 开关、颜色、亮度、速度与六种灯效
 - 档位灯、通电自启、智能启停和风扇加速度设置
 - 根据 5V、QC、PD 供电能力自动限制最高转速和可选档位
+- 关闭主窗口后继续驻留在 macOS 菜单栏，可随时恢复窗口或退出应用
 - `bs3ctl` 命令行诊断与控制工具
 
 ## 下载与运行
@@ -21,6 +22,8 @@
 从 [Releases](https://github.com/fenghengzhi/flydigi-bs3-macos/releases) 下载最新的 `BS3-Controller-macOS.zip`。解压后打开 `BS3 Controller.app`。
 
 应用是同时支持 Intel 与 Apple Silicon 的 Universal Binary，最低需要 macOS 13。自动构建版本使用 ad-hoc 签名，第一次运行时如果 macOS 阻止打开，请在 Finder 中右键应用并选择「打开」。
+
+点击主窗口左上角的红色关闭按钮不会退出应用；应用会继续通过菜单栏的风扇图标保持连接。点击图标后可查看当前转速、重新显示主窗口、刷新设备或彻底退出。
 
 ### USB
 
