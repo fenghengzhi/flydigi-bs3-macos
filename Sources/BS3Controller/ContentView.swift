@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var updater = AppUpdateController.shared
 
     private let pageBackground = Color(red: 0.051, green: 0.059, blue: 0.071)
     private let panelBackground = Color(red: 0.075, green: 0.084, blue: 0.10)
@@ -214,8 +215,12 @@ struct ContentView: View {
 
                 columnDivider
 
-                functionColumn
-                    .frame(width: 225, alignment: .topLeading)
+                ScrollView(.vertical) {
+                    functionColumn
+                        .padding(.trailing, 8)
+                }
+                .scrollIndicators(.automatic)
+                .frame(width: 233, height: 357, alignment: .topLeading)
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 24)
@@ -518,6 +523,41 @@ struct ContentView: View {
                     }
                 }
             }
+
+            Divider()
+
+            settingsToggle("自动检查 GitHub 更新", isOn: Binding(
+                get: { updater.automaticallyChecksForUpdates },
+                set: { updater.setAutomaticallyChecksForUpdates($0) }
+            ))
+
+            if let release = updater.availableRelease {
+                Button("下载并安装 \(release.tagName)") {
+                    updater.installAvailableUpdate()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(updater.isInstalling)
+
+                Button("查看发布说明") {
+                    updater.openReleasePage()
+                }
+                .buttonStyle(.borderless)
+            } else {
+                Button(updater.isChecking ? "正在检查更新…" : "立即检查更新") {
+                    updater.checkForUpdates()
+                }
+                .buttonStyle(.borderless)
+                .disabled(updater.isChecking || updater.isInstalling)
+            }
+
+            Text(updater.statusMessage)
+                .font(.caption)
+                .foregroundStyle(
+                    updater.statusMessage.hasPrefix("更新失败")
+                        || updater.statusMessage.hasPrefix("检查更新失败")
+                        ? Color.orange
+                        : Color.secondary
+                )
 
             Spacer(minLength: 10)
 

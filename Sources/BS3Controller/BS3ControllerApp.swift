@@ -11,6 +11,7 @@ struct BS3ControllerApp: App {
         let model = AppModel()
         _model = StateObject(wrappedValue: model)
         MenuBarStatusController.shared.configure(model: model)
+        AppUpdateController.shared.startAutomaticChecks()
     }
 
     var body: some Scene {
@@ -26,6 +27,14 @@ struct BS3ControllerApp: App {
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(after: .appInfo) {
+                Button("检查更新…") {
+                    AppUpdateController.shared.checkForUpdates()
+                }
+                .disabled(
+                    AppUpdateController.shared.isChecking
+                        || AppUpdateController.shared.isInstalling
+                )
+
                 Button("Refresh Cooler") { model.refresh() }
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(!model.state.connected)
@@ -123,6 +132,7 @@ private final class AppPresentationController {
     }
 }
 
+@MainActor
 private final class MenuBarStatusController: NSObject, NSMenuDelegate {
     static let shared = MenuBarStatusController()
 
@@ -217,6 +227,26 @@ private final class MenuBarStatusController: NSObject, NSMenuDelegate {
         menu.addItem(refresh)
         menu.addItem(.separator())
 
+        let updater = AppUpdateController.shared
+        let updateItem: NSMenuItem
+        if let release = updater.availableRelease {
+            updateItem = NSMenuItem(
+                title: "下载并安装 \(release.tagName)…",
+                action: #selector(installUpdate),
+                keyEquivalent: ""
+            )
+        } else {
+            updateItem = NSMenuItem(
+                title: updater.isChecking ? "正在检查更新…" : "检查 GitHub 更新…",
+                action: #selector(checkForUpdates),
+                keyEquivalent: ""
+            )
+        }
+        updateItem.target = self
+        updateItem.isEnabled = !updater.isChecking && !updater.isInstalling
+        menu.addItem(updateItem)
+        menu.addItem(.separator())
+
         let quit = NSMenuItem(
             title: "退出 BS3 Controller",
             action: #selector(quitApplication),
@@ -242,6 +272,14 @@ private final class MenuBarStatusController: NSObject, NSMenuDelegate {
 
     @objc private func refreshCooler() {
         model?.refresh()
+    }
+
+    @objc private func checkForUpdates() {
+        AppUpdateController.shared.checkForUpdates()
+    }
+
+    @objc private func installUpdate() {
+        AppUpdateController.shared.installAvailableUpdate()
     }
 
     @objc private func quitApplication() {
