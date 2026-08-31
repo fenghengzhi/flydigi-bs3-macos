@@ -15,19 +15,17 @@ struct ContentView: View {
         ZStack {
             pageBackground.ignoresSafeArea()
 
-            ScrollView([.vertical, .horizontal]) {
-                VStack(spacing: 0) {
-                    hero
-
-                    if let error = model.errorMessage {
-                        errorBanner(error)
-                            .padding(.horizontal, 24)
-                            .padding(.top, 14)
-                    }
-
-                    configurationArea
+            VStack(spacing: 0) {
+                hero
+                configurationArea
+            }
+            .frame(width: 980, height: 720, alignment: .top)
+            .overlay(alignment: .top) {
+                if let error = model.errorMessage {
+                    errorBanner(error)
+                        .padding(.horizontal, 24)
+                        .padding(.top, 326)
                 }
-                .frame(minWidth: 980, minHeight: 720, alignment: .top)
             }
         }
         .preferredColorScheme(.dark)
@@ -204,7 +202,7 @@ struct ContentView: View {
 
     private var configurationArea: some View {
         ZStack {
-            HStack(alignment: .top, spacing: 28) {
+            HStack(alignment: .top, spacing: 22) {
                 coolingColumn
                     .frame(width: 360, alignment: .topLeading)
 
@@ -219,12 +217,12 @@ struct ContentView: View {
                     functionColumn
                         .padding(.trailing, 8)
                 }
-                .scrollIndicators(.automatic)
-                .frame(width: 233, height: 357, alignment: .topLeading)
+                .scrollIndicators(.hidden)
+                .frame(width: 233, height: 332, alignment: .topLeading)
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 24)
-            .frame(maxWidth: .infinity, minHeight: 405, alignment: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             if !model.state.connected || !model.state.isPoweredOn {
                 Color.black.opacity(0.72)
@@ -239,6 +237,7 @@ struct ContentView: View {
                     }
             }
         }
+        .frame(height: 380)
         .background(panelBackground)
     }
 
@@ -251,7 +250,7 @@ struct ContentView: View {
                     endPoint: .bottom
                 )
             )
-            .frame(width: 1, height: 350)
+            .frame(width: 1, height: 332)
     }
 
     private var coolingColumn: some View {
