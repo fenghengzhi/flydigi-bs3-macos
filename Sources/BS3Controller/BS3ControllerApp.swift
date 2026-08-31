@@ -2,6 +2,8 @@ import AppKit
 import CoreServices
 import SwiftUI
 
+private let mainWindowContentSize = NSSize(width: 980, height: 720)
+
 @main
 struct BS3ControllerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -18,13 +20,17 @@ struct BS3ControllerApp: App {
         Window("BS3 Controller", id: "main") {
             ContentView()
                 .environmentObject(model)
-                .frame(minWidth: 980, minHeight: 720)
+                .frame(
+                    width: mainWindowContentSize.width,
+                    height: mainWindowContentSize.height
+                )
                 .background(MainWindowTracker())
                 .onAppear {
                     MenuBarStatusController.shared.configure(model: model)
                 }
         }
         .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("检查更新…") {
@@ -95,6 +101,11 @@ private final class AppPresentationController {
 
         transitionID += 1
         mainWindow = window
+        window.setContentSize(mainWindowContentSize)
+        window.contentMinSize = mainWindowContentSize
+        window.contentMaxSize = mainWindowContentSize
+        window.styleMask.remove(.resizable)
+        window.standardWindowButton(.zoomButton)?.isEnabled = false
         closeObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification,
             object: window,
