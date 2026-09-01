@@ -8,6 +8,7 @@ let package = Package(
     products: [
         .library(name: "BS3Core", targets: ["BS3Core"]),
         .executable(name: "BS3Controller", targets: ["BS3Controller"]),
+        .executable(name: "BS3LoginHelper", targets: ["BS3LoginHelper"]),
         .executable(name: "bs3ctl", targets: ["bs3ctl"]),
     ],
     targets: [
@@ -20,6 +21,7 @@ let package = Package(
             dependencies: ["BS3Core"],
             linkerSettings: [.linkedFramework("ServiceManagement")]
         ),
+        .executableTarget(name: "BS3LoginHelper"),
         .executableTarget(
             name: "bs3ctl",
             dependencies: ["BS3Core"]

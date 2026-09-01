@@ -4,6 +4,9 @@ import Combine
 import ServiceManagement
 import SwiftUI
 
+private let loginHelperIdentifier = "dev.flydigi.bs3controller.loginhelper"
+private let loginHelperRegistrationPathKey = "BS3LoginHelperRegistrationBundlePath"
+
 final class AppModel: ObservableObject {
     @Published var state = BS3DeviceState()
     @Published var endpoints: [BS3Endpoint] = []
@@ -35,10 +38,12 @@ final class AppModel: ObservableObject {
     private var lightingWorkItem: DispatchWorkItem?
     private var lightingUpdatePending = false
     private var applicationActivityCancellable: AnyCancellable?
+    private var launchAtLoginMigrationError: String?
 
     init() {
         let savedLevel = UserDefaults.standard.object(forKey: "BS3FanAccelerationLevel") as? NSNumber
         fanAccelerationLevel = UInt8(clamping: savedLevel?.intValue ?? 4)
+        migrateLegacyLaunchAtLoginRegistration()
         refreshLaunchAtLoginStatus()
         applicationActivityCancellable = NotificationCenter.default.publisher(
             for: NSApplication.didBecomeActiveNotification
@@ -242,7 +247,7 @@ final class AppModel: ObservableObject {
     }
 
     func refreshLaunchAtLoginStatus() {
-        switch SMAppService.mainApp.status {
+        switch loginItemService.status {
         case .enabled:
             launchAtLoginEnabled = true
             launchAtLoginRequiresApproval = false
@@ -252,9 +257,16 @@ final class AppModel: ObservableObject {
             launchAtLoginRequiresApproval = true
             launchAtLoginStatusMessage = "需要在系统设置的“登录项与扩展”中允许此应用"
         case .notRegistered, .notFound:
-            launchAtLoginEnabled = false
-            launchAtLoginRequiresApproval = false
-            launchAtLoginStatusMessage = nil
+            if SMAppService.mainApp.status == .enabled {
+                launchAtLoginEnabled = true
+                launchAtLoginRequiresApproval = false
+                launchAtLoginStatusMessage = launchAtLoginMigrationError
+                    ?? "当前仍在使用旧登录项；关闭后重新开启可切换为仅菜单栏启动"
+            } else {
+                launchAtLoginEnabled = false
+                launchAtLoginRequiresApproval = false
+                launchAtLoginStatusMessage = launchAtLoginMigrationError
+            }
         @unknown default:
             launchAtLoginEnabled = false
             launchAtLoginRequiresApproval = false
@@ -268,20 +280,16 @@ final class AppModel: ObservableObject {
         launchAtLoginStatusMessage = nil
 
         do {
-            let service = SMAppService.mainApp
+            let service = loginItemService
             if enabled {
-                switch service.status {
-                case .enabled:
-                    break
-                case .requiresApproval:
-                    SMAppService.openSystemSettingsLoginItems()
-                case .notRegistered, .notFound:
-                    try service.register()
-                @unknown default:
-                    try service.register()
+                try registerLoginItemIfNeeded()
+                try unregisterLegacyLoginItemIfNeeded()
+            } else {
+                if service.status != .notRegistered && service.status != .notFound {
+                    try service.unregister()
                 }
-            } else if service.status != .notRegistered && service.status != .notFound {
-                try service.unregister()
+                try unregisterLegacyLoginItemIfNeeded()
+                UserDefaults.standard.removeObject(forKey: loginHelperRegistrationPathKey)
             }
 
             refreshLaunchAtLoginStatus()
@@ -299,6 +307,66 @@ final class AppModel: ObservableObject {
 
     func openLoginItemsSettings() {
         SMAppService.openSystemSettingsLoginItems()
+    }
+
+    private var loginItemService: SMAppService {
+        SMAppService.loginItem(identifier: loginHelperIdentifier)
+    }
+
+    private func migrateLegacyLaunchAtLoginRegistration() {
+        let legacyService = SMAppService.mainApp
+        let helperService = loginItemService
+        let registeredPath = UserDefaults.standard.string(forKey: loginHelperRegistrationPathKey)
+        let helperNeedsPathRefresh = helperService.status == .enabled
+            && registeredPath != currentAppBundlePath
+        let legacyNeedsMigration = legacyService.status == .enabled
+            || legacyService.status == .requiresApproval
+        guard helperNeedsPathRefresh || legacyNeedsMigration else {
+            return
+        }
+
+        do {
+            try registerLoginItemIfNeeded()
+            if legacyNeedsMigration {
+                try legacyService.unregister()
+            }
+            launchAtLoginMigrationError = nil
+        } catch {
+            launchAtLoginMigrationError = "迁移登录项失败：\(error.localizedDescription)"
+        }
+    }
+
+    private var currentAppBundlePath: String {
+        Bundle.main.bundleURL.standardizedFileURL.path
+    }
+
+    private func registerLoginItemIfNeeded() throws {
+        let service = loginItemService
+        let registeredPath = UserDefaults.standard.string(forKey: loginHelperRegistrationPathKey)
+
+        if service.status == .enabled && registeredPath != currentAppBundlePath {
+            try service.unregister()
+        }
+
+        switch service.status {
+        case .enabled:
+            break
+        case .requiresApproval:
+            SMAppService.openSystemSettingsLoginItems()
+        case .notRegistered, .notFound:
+            try service.register()
+        @unknown default:
+            try service.register()
+        }
+
+        UserDefaults.standard.set(currentAppBundlePath, forKey: loginHelperRegistrationPathKey)
+    }
+
+    private func unregisterLegacyLoginItemIfNeeded() throws {
+        let legacyService = SMAppService.mainApp
+        if legacyService.status != .notRegistered && legacyService.status != .notFound {
+            try legacyService.unregister()
+        }
     }
 
     private func applyGear(_ mode: BS3FanMode, speed: UInt16) {

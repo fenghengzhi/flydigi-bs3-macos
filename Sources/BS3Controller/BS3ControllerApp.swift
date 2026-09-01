@@ -55,8 +55,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         let event = NSAppleEventManager.shared().currentAppleEvent
         let launchedByLoginItem = event?.eventID == AEEventID(kAEOpenApplication)
             && event?.paramDescriptor(forKeyword: AEKeyword(keyAELaunchedAsLogInItem)) != nil
-        AppLaunchContext.shared.shouldStartHidden = launchedByLoginItem
+        let shouldStartHidden = launchedByLoginItem
             || ProcessInfo.processInfo.arguments.contains("--background")
+        AppLaunchContext.shared.shouldStartHidden = shouldStartHidden
+        NSApplication.shared.setActivationPolicy(shouldStartHidden ? .accessory : .regular)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
