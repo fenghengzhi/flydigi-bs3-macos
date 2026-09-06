@@ -137,9 +137,23 @@ private final class AppPresentationController {
         }
     }
 
+    func toggleMainWindow() {
+        guard let mainWindow else { return }
+        if mainWindow.isVisible && !mainWindow.isMiniaturized {
+            transitionID += 1
+            mainWindow.orderOut(nil)
+            NSApplication.shared.setActivationPolicy(.accessory)
+        } else {
+            showMainWindow()
+        }
+    }
+
     func showMainWindow() {
         transitionID += 1
         NSApplication.shared.setActivationPolicy(.regular)
+        if mainWindow?.isMiniaturized == true {
+            mainWindow?.deminiaturize(nil)
+        }
         mainWindow?.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
@@ -168,7 +182,7 @@ private final class MenuBarStatusController: NSObject, NSMenuDelegate {
         image?.isTemplate = true
         button.image = image
         button.imagePosition = .imageOnly
-        button.toolTip = "BS3 Controller：单击打开菜单，双击显示主窗口"
+        button.toolTip = "BS3 Controller：单击打开菜单，双击显示或隐藏主窗口"
         button.target = self
         button.action = #selector(handleStatusItemClick(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -190,7 +204,9 @@ private final class MenuBarStatusController: NSObject, NSMenuDelegate {
         if event.clickCount >= 2 {
             pendingSingleClick?.cancel()
             pendingSingleClick = nil
-            showMainWindow()
+            if event.clickCount == 2 {
+                AppPresentationController.shared.toggleMainWindow()
+            }
             return
         }
 
